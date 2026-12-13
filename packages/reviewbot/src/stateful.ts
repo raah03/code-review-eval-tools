@@ -1,6 +1,6 @@
 import { callReviewer, type ModelConfig } from "./call.js";
 import { LineageError } from "./errors.js";
-import { renderReviewPrompt, type History } from "./prompt.js";
+import { ALL_PARTS, renderReviewPrompt, type History, type PromptParts } from "./prompt.js";
 import type { Reviewer, ReviewRequest, ReviewResult, StateStore } from "./types.js";
 
 /** same input as {@link StatelessReviewer} plus last round's findings, acts on the request path only */
@@ -8,12 +8,14 @@ export class StatefulReviewer implements Reviewer {
   constructor(
     private readonly model: ModelConfig,
     private readonly store: StateStore,
+    /** all parts is the thesis middleware, the ablation arms drop one each */
+    private readonly parts: PromptParts = ALL_PARTS,
   ) {}
 
   async review(request: ReviewRequest): Promise<ReviewResult> {
     const result = await callReviewer(
       this.model,
-      renderReviewPrompt(request, this.history(request)),
+      renderReviewPrompt(request, this.history(request), this.parts),
     );
     this.store.save(request.lineage.id, request.lineage.step, result.findings);
     return result;

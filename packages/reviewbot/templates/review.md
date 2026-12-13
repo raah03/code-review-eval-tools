@@ -23,13 +23,20 @@ Return a JSON list of findings. Each finding has:
 {{diffVsBase}}
 
 {{/files}}
+{{#holdBackOnly}}
+Hold back only on low-confidence, speculative findings about code you already reviewed and did not flag.
+
+{{/holdBackOnly}}
 {{#history}}
+{{#priorFindings}}
 ## What you reported at {{previousLabel}}
 
 Each line is tagged with whether its code has changed since then.
 
 {{reportedFindings}}
 
+{{/priorFindings}}
+{{#secondDiff}}
 ## What has changed since {{previousLabel}}
 
 {{#files}}
@@ -37,10 +44,16 @@ Each line is tagged with whether its code has changed since then.
 {{changedSincePrevious}}
 
 {{/files}}
+{{/secondDiff}}
+{{#priorFindings}}
 Reconcile your earlier findings with the current code:
 - "[code unchanged since then]" points at code nobody has touched. If you still believe it is real, report it again -- repeating a still-valid finding is expected, not something to avoid. Only drop it if you now have a specific reason to think it was wrong.
 - "[code changed since then]" needs a fresh look: the change may have fixed it, left it as-is, or introduced something new. Decide independently and report only what still applies.
-- You may also report a new finding on any line, changed or unchanged, if you are confident it is real. Hold back only on low-confidence, speculative findings about code you already reviewed and did not flag.
+- You may also report a new finding on any line, changed or unchanged, if you are confident it is real.{{#holdBack}} Hold back only on low-confidence, speculative findings about code you already reviewed and did not flag.{{/holdBack}}
+{{/priorFindings}}
+{{^priorFindings}}
+You may report a new finding on any line, changed or unchanged, if you are confident it is real.{{#holdBack}} Hold back only on low-confidence, speculative findings about code you already reviewed and did not flag.{{/holdBack}}
+{{/priorFindings}}
 
 {{/history}}
 ## Current content of every file under review

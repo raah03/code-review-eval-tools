@@ -1,6 +1,14 @@
 import { z } from "zod";
 
-export const ArmSchema = z.enum(["baseline", "middleware"]);
+/** baseline and middleware are the thesis arms, the other four are the ablation of the middleware's parts */
+export const ArmSchema = z.enum([
+  "baseline",
+  "middleware",
+  "no-prior",
+  "no-diff",
+  "no-holdback",
+  "holdback-only",
+]);
 export type Arm = z.infer<typeof ArmSchema>;
 
 export interface Cell {

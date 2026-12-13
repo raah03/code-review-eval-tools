@@ -4,10 +4,11 @@ import { tmpdir } from "node:os";
 import { join, relative, resolve } from "node:path";
 import { expect, test, vi } from "vitest";
 import { LineageError } from "reviewbot";
-import { buildGrid, type Cell } from "../src/lib/grid.js";
+import { ArmSchema, buildGrid, type Cell } from "../src/lib/grid.js";
 import { resultPath } from "../src/lib/results.js";
 import { runCell } from "../src/lib/runner.js";
 import { StateCache } from "../src/lib/state-cache.js";
+import { verifyRun } from "../src/lib/verify.js";
 
 const prompts: string[] = [];
 
@@ -107,4 +108,24 @@ test("a finished cell is not called again ('cached')", async () => {
   const after = prompts.length;
   await runGrid(dir, "run-3", cells);
   expect(prompts).toHaveLength(after);
+});
+
+test("all six arms run side by side, keep their own state, and verify against their stored hashes", async () => {
+  const dir = fixture();
+  const cells = buildGrid(["case-900"], STATES, ArmSchema.options, 1);
+  await runGrid(dir, "run-4", cells);
+
+  const states = tree(dir, "run-4")
+    .split("\n")
+    .filter((path) => path.includes("/state/"));
+  const arms = new Set(states.map((path) => path.split("/")[4]));
+  // middleware keeps the original state/<case>/ layout, the ablation arms nest under their name
+  expect([...arms].sort()).toEqual(["case-900", "no-diff", "no-holdback", "no-prior"]);
+
+  const cache = new StateCache(dir);
+  try {
+    expect(verifyRun(dir, "run-4", cache)).toEqual({ checked: cells.length, mismatches: [] });
+  } finally {
+    cache.cleanup();
+  }
 });

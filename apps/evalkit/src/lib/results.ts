@@ -4,7 +4,7 @@ import { git, readJson, readManifest, writeJson, writeJsonValidated } from "case
 import { EffortSchema, ProviderSchema } from "model-client";
 import { FindingSchema } from "reviewbot";
 import { z } from "zod";
-import { ArmSchema, type Cell } from "./grid.js";
+import { ArmSchema, type Arm, type Cell } from "./grid.js";
 
 const LineRangeSchema = z.tuple([z.int().positive(), z.int().positive()]);
 
@@ -47,9 +47,12 @@ export function runDir(datasetDir: string, runId: string): string {
   return join(datasetDir, "results", "runs", runId);
 }
 
-/** keeps state under its own root, so results/runs stays just the cells */
-export function stateRoot(datasetDir: string, runId: string): string {
-  return join(runDir(datasetDir, runId), "state");
+/** keeps state under its own root, so results/runs stays just the cells. middleware keeps the original
+ *  state/<case>/ layout so earlier runs still resume, each ablation arm nests under state/<arm>/ so
+ *  stateful arms in one run never read each other's findings (case ids can't collide with arm names) */
+export function stateRoot(datasetDir: string, runId: string, arm: Arm): string {
+  const root = join(runDir(datasetDir, runId), "state");
+  return arm === "middleware" ? root : join(root, arm);
 }
 
 function cellPath(datasetDir: string, runId: string, cell: Cell, suffix: string): string {

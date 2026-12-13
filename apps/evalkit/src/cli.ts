@@ -8,6 +8,7 @@ import { ArmSchema, buildGrid, type Arm } from "./lib/grid.js";
 import { datasetVersion, harnessCommit } from "./lib/results.js";
 import { runCell, type RunnerOptions } from "./lib/runner.js";
 import { StateCache } from "./lib/state-cache.js";
+import { verifyRun } from "./lib/verify.js";
 
 loadWorkspaceEnv();
 
@@ -40,7 +41,11 @@ program
     (value: string, prev: string[]) => [...prev, value],
     [] as string[],
   )
-  .addOption(new Option("--arm <arm>", "baseline | middleware | both").default("baseline"))
+  .addOption(
+    new Option("--arm <arm>", "an arm, both (the thesis arms) or ablation (all six arms)").default(
+      "baseline",
+    ),
+  )
   .option("--states <states>", "comma-separated iteration ids, in lineage order", "i0,i1,i2,i3")
   .option("--runs <n>", "repeated trials per cell", positiveInt, 1)
   .addOption(new Option("--provider <provider>", "openai | google | openrouter").default("google"))
@@ -62,7 +67,11 @@ program
     const provider = ProviderSchema.parse(opts.provider);
     const effort = opts.effort ? EffortSchema.parse(opts.effort) : undefined;
     const arms: Arm[] =
-      opts.arm === "both" ? ["baseline", "middleware"] : [ArmSchema.parse(opts.arm)];
+      opts.arm === "both"
+        ? ["baseline", "middleware"]
+        : opts.arm === "ablation"
+          ? ArmSchema.options
+          : [ArmSchema.parse(opts.arm)];
     const grid = buildGrid(
       opts.case,
       opts.states.split(",").map((s) => s.trim()),
@@ -97,6 +106,22 @@ program
     const cache = new StateCache(datasetDir);
     try {
       for (const cell of grid) await runCell(runnerOpts, cell, cache);
+    } finally {
+      cache.cleanup();
+    }
+  });
+
+program
+  .command("verify")
+  .description("rebuild every stored prompt of a run and compare its sha256, offline, no API calls")
+  .requiredOption("--run-id <id>", "results/runs/<id>/ to check")
+  .action((opts: { runId: string }) => {
+    const cache = new StateCache(program.opts().datasetDir as string);
+    try {
+      const report = verifyRun(program.opts().datasetDir as string, opts.runId, cache);
+      for (const mismatch of report.mismatches) logger.error(`prompt differs: ${mismatch}`);
+      logger.info(`${report.checked} cells checked, ${report.mismatches.length} differ`);
+      if (report.mismatches.length > 0) process.exitCode = 1;
     } finally {
       cache.cleanup();
     }

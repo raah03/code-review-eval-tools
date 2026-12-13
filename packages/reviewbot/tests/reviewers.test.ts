@@ -1,5 +1,6 @@
 import { expect, test, vi } from "vitest";
 import { LineageError } from "../src/errors.js";
+import { ALL_PARTS, NO_PARTS } from "../src/prompt.js";
 import { StatefulReviewer } from "../src/stateful.js";
 import { StatelessReviewer } from "../src/stateless.js";
 import type { Finding, ReviewRequest, StateStore } from "../src/types.js";
@@ -82,4 +83,42 @@ test("a missing predecessor is a hard error, not a silent fall back to no histor
   const reviewer = new StatefulReviewer(MODEL, memoryStore());
   await expect(reviewer.review(request("i1", "i0", I1))).rejects.toBeInstanceOf(LineageError);
   expect(prompts).toHaveLength(0);
+});
+
+const HOLD_BACK = "Hold back only on low-confidence, speculative findings";
+const ABLATIONS = {
+  "no-prior": { ...ALL_PARTS, priorFindings: false },
+  "no-diff": { ...ALL_PARTS, secondDiff: false },
+  "no-holdback": { ...ALL_PARTS, holdBack: false },
+} as const;
+
+test.each(Object.entries(ABLATIONS))(
+  "ablation %s drops exactly its part at re-review",
+  async (arm, parts) => {
+    prompts.length = 0;
+    const store = memoryStore();
+    store.save("case-900/r1", "i0", PRIOR);
+    await new StatefulReviewer(MODEL, store, parts).review(request("i1", "i0", I1));
+    const [prompt] = prompts;
+
+    expect(prompt?.includes("What you reported at")).toBe(parts.priorFindings);
+    expect(prompt?.includes("What has changed since")).toBe(parts.secondDiff);
+    expect(prompt?.includes(HOLD_BACK)).toBe(parts.holdBack);
+    await expect(prompt).toMatchFileSnapshot(`__snapshots__/i1-prompt-${arm}.md`);
+  },
+);
+
+test("holdback-only adds the sentence at re-review and nothing at the first step", async () => {
+  prompts.length = 0;
+  const plusH = new StatelessReviewer(MODEL, { ...NO_PARTS, holdBack: true });
+  await plusH.review(request("i0", null, I0));
+  await new StatelessReviewer(MODEL).review(request("i0", null, I0));
+  await plusH.review(request("i1", "i0", I1));
+  await new StatelessReviewer(MODEL).review(request("i1", "i0", I1));
+
+  expect(prompts[0]).toBe(prompts[1]);
+  expect(prompts[2]).toContain(HOLD_BACK);
+  expect(prompts[3]).not.toContain(HOLD_BACK);
+  expect(prompts[2]?.replace(/^Hold back only.*\n\n/m, "")).toBe(prompts[3]);
+  await expect(prompts[2]).toMatchFileSnapshot("__snapshots__/i1-prompt-holdback-only.md");
 });

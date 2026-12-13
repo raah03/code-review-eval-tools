@@ -16,7 +16,7 @@ This monorepo contains the review bot under evaluation, the evaluation harness t
 │   ├── casekit/          # dataset pipeline (CLI)
 │   └── evalkit/          # evaluation harness (CLI)
 ├── packages/
-│   ├── reviewbot/        # the review artifact (baseline + middleware)
+│   ├── reviewbot/        # the review artifact (baseline, middleware and the ablation arms)
 │   ├── casekit-core/     # shared case/repo loading utilities
 │   ├── casekit-schema/   # zod schema definitions
 │   ├── diffkit/          # in-memory unified diff + hunk-range parsing

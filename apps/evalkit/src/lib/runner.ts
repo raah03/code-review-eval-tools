@@ -5,10 +5,13 @@ import {
   ReviewFailure,
   StatefulReviewer,
   StatelessReviewer,
+  ALL_PARTS,
+  NO_PARTS,
   type ModelConfig,
+  type PromptParts,
   type Reviewer,
 } from "reviewbot";
-import { cellLabel, type Cell } from "./grid.js";
+import { cellLabel, type Arm, type Cell } from "./grid.js";
 import { buildRequest } from "./request.js";
 import { isDone, stateRoot, writeError, writeResult, type ResultCell } from "./results.js";
 import type { StateCache } from "./state-cache.js";
@@ -21,11 +24,26 @@ export interface RunnerOptions {
   datasetVersion: string;
 }
 
+/** each ablation arm drops one part of the middleware, holdback-only adds one to the baseline */
+export const ARM_CONFIG: Record<Arm, { stateful: boolean; parts: PromptParts }> = {
+  baseline: { stateful: false, parts: NO_PARTS },
+  middleware: { stateful: true, parts: ALL_PARTS },
+  "no-prior": { stateful: true, parts: { ...ALL_PARTS, priorFindings: false } },
+  "no-diff": { stateful: true, parts: { ...ALL_PARTS, secondDiff: false } },
+  "no-holdback": { stateful: true, parts: { ...ALL_PARTS, holdBack: false } },
+  "holdback-only": { stateful: false, parts: { ...NO_PARTS, holdBack: true } },
+};
+
 /** interface for the runner to call the Reviewer Interface */
 function reviewerFor(opts: RunnerOptions, cell: Cell): Reviewer {
-  return cell.arm === "middleware"
-    ? new StatefulReviewer(opts.model, new FileStateStore(stateRoot(opts.datasetDir, opts.runId)))
-    : new StatelessReviewer(opts.model);
+  const { stateful, parts } = ARM_CONFIG[cell.arm];
+  return stateful
+    ? new StatefulReviewer(
+        opts.model,
+        new FileStateStore(stateRoot(opts.datasetDir, opts.runId, cell.arm)),
+        parts,
+      )
+    : new StatelessReviewer(opts.model, parts);
 }
 
 /** ReviewFailure writes findings_parsed null, a result about the model not a harness

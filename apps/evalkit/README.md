@@ -6,7 +6,21 @@ CLI for running LLM code review evaluations against benchmark cases using the Re
 
 ## Commands
 
-- **`run`**: Run a single evaluation across specified cases, states, and arms (`baseline` | `middleware` | `both`).
+- **`run`**: Run a single evaluation across specified cases, states, and arms (one arm, `both` or `ablation`).
+- **`verify`**: Rebuild every stored prompt of a run and compare its SHA-256 with the stored one. Offline, no API calls.
+
+### Arms
+
+| Arm | Reviewer | Re-review prompt |
+|---|---|---|
+| `baseline` | stateless | nothing added (thesis arm) |
+| `middleware` | stateful | prior findings (P), second diff (D), hold-back sentence (H) (thesis arm) |
+| `no-prior` | stateful | D and H, without the reconcile instructions that refer to P |
+| `no-diff` | stateful | P and H |
+| `no-holdback` | stateful | P and D |
+| `holdback-only` | stateless | H only, at re-review states |
+
+At the first state every arm sends the baseline prompt. `--arm both` runs the two thesis arms, `--arm ablation` all six.
 
 ## Usage
 
@@ -45,8 +59,6 @@ node apps/evalkit/dist/cli.js run \
   --provider openrouter --model openai/gpt-5.6-luna --effort medium \
   --run-id smoke -v
 ```
-
-```
 debug: case-003/i0/baseline/r1: already done, skipping
 debug: case-003/i1/baseline/r1: already done, skipping
 debug: case-003/i0/middleware/r1: already done, skipping
@@ -58,5 +70,8 @@ debug: case-003/i1/middleware/r1: already done, skipping
 ```
 dataset/results/runs/<run-id>/
 ├── <case>/<state>/<arm>/r<run>.json    one artifact per cell
-└── state/<case>/r<run>/<state>.json    middleware state store, one chain per case and trial
+├── state/<case>/r<run>/<state>.json    middleware state store, one chain per case and trial
+└── state/<arm>/<case>/r<run>/<state>.json    state store of each stateful ablation arm
 ```
+
+`verify --run-id final-evaluation` reproduces all 2000 stored prompt hashes.

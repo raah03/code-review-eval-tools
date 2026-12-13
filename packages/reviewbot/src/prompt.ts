@@ -34,8 +34,28 @@ function priorFindingChanged(finding: Finding, files: ReviewRequest["files"]): b
   return ranges.some((range) => rangesOverlap([finding.line_start, finding.line_end], range));
 }
 
-/** shared by both arms, all instructions live in templates/review.md, history is null for the stateless baseline */
-export function renderReviewPrompt(request: ReviewRequest, history: History | null): string {
+/** the three parts of the history block, switched off one at a time for the ablation */
+export interface PromptParts {
+  /** P: last round's findings, tagged changed or unchanged */
+  priorFindings: boolean;
+  /** D: the diff since the previous round */
+  secondDiff: boolean;
+  /** H: the hold-back sentence, for a stateless reviewer it is the only re-review addition */
+  holdBack: boolean;
+}
+
+/** the thesis middleware, stateful with every part */
+export const ALL_PARTS: PromptParts = { priorFindings: true, secondDiff: true, holdBack: true };
+/** the thesis baseline, stateless with none */
+export const NO_PARTS: PromptParts = { priorFindings: false, secondDiff: false, holdBack: false };
+
+/** shared by every arm, all instructions live in templates/review.md, history is null for a stateless reviewer and at the first step */
+export function renderReviewPrompt(
+  request: ReviewRequest,
+  history: History | null,
+  parts: PromptParts,
+): string {
+  const reReview = request.lineage.previousStep !== null;
   return renderTemplate(REVIEW, {
     referenceLabel: request.referenceLabel,
     files: request.files.map((file) => ({
@@ -43,11 +63,13 @@ export function renderReviewPrompt(request: ReviewRequest, history: History | nu
       diffVsBase: fileDiff(file.base, file.current, file.path),
       current: slicedContent(file.base, file.current),
       // skipped when nothing reads it, it's a real diff to compute
-      ...(history
+      ...(history && parts.secondDiff
         ? { changedSincePrevious: fileDiff(file.previous, file.current, file.path) }
         : {}),
     })),
+    holdBackOnly: !history && reReview && parts.holdBack,
     history: history && {
+      ...parts,
       previousLabel: history.previousLabel,
       reportedFindings:
         history.previousFindings
